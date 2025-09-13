@@ -1,0 +1,146 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Modelo de Usuario (extendido para NextAuth.js)
+model User {
+  id                String            @id @default(cuid())
+  email             String            @unique
+  emailVerified     DateTime?
+  name              String?
+  image             String?
+  timezone          String            @default("America/Bogota")
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  
+  // Relaciones de la app
+  habits            Habit[]
+  habitRecords      HabitRecord[]
+  preferences       UserPreferences?
+  
+  // Relaciones de NextAuth.js
+  accounts          Account[]
+  sessions          Session[]
+  
+  @@map("users")
+}
+
+// Tablas requeridas por NextAuth.js
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+  
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// Configuraciones del usuario
+model UserPreferences {
+  id                    String   @id @default(cuid())
+  userId                String   @unique
+  notificationsEnabled  Boolean  @default(true)
+  emailNotifications    Boolean  @default(true)
+  reminderTimes         String[] // Array de horarios "HH:mm"
+  weekStartsOn          Int      @default(1) // 0=domingo, 1=lunes
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  // Relaciones
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("user_preferences")
+}
+
+// Modelo de Hábito
+model Habit {
+  id          String            @id @default(cuid())
+  name        String
+  description String?
+  color       String            @default("#3B82F6") // Color hex
+  icon        String            @default("circle")  // Nombre del icono
+  frequency   HabitFrequency    @default(DAILY)
+  target      Int               @default(1) // Objetivo diario/semanal
+  category    String            @default("General")
+  isActive    Boolean           @default(true)
+  userId      String
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  
+  // Relaciones
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  records     HabitRecord[]
+  
+  @@map("habits")
+}
+
+// Registro de completitud de hábitos
+model HabitRecord {
+  id        String   @id @default(cuid())
+  habitId   String
+  userId    String
+  date      String   // Formato YYYY-MM-DD
+  completed Boolean  @default(false)
+  value     Float?   // Para hábitos cuantitativos (ej: vasos de agua)
+  notes     String?
+  createdAt DateTime @default(now())
+  
+  // Relaciones
+  habit     Habit    @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Índices para optimizar consultas
+  @@unique([habitId, date])
+  @@index([userId, date])
+  @@map("habit_records")
+}
+
+// Enum para frecuencia de hábitos
+enum HabitFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
